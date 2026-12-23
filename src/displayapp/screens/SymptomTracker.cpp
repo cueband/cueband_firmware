@@ -7,7 +7,8 @@
 #include <chrono>
 
 using namespace Pinetime::Applications::Screens;
-using SymptomType = Pinetime::Controllers::SymptomController::SymptomType;
+using SymptomController = Pinetime::Controllers::SymptomController;
+using SymptomType = SymptomController::SymptomType;
 
 namespace {
   void eventHandler(lv_obj_t* obj, lv_event_t event) {
@@ -17,7 +18,19 @@ namespace {
 
   const char* shortLabels[4] = {"Tremor", "Gait freezing", "Drooling", "Choking"};
   const char* fullLabels[4] = {"Tremor management", "Gait freezing (FOG)", "Drooling (Sialorrhea)", "Choking support"};
-  const char* scaleLabels[3] = {"Severity", "Frequency", "Duration"};
+
+  struct QuestionDef {
+    const char* title;
+    const char* options[5];
+  };
+
+  // One definition per question page, in Page::Severity..Page::Duration order.
+  // Option texts and endpoint meanings match the CueBand web app diary.
+  const QuestionDef questions[3] = {
+    {"Severity", {"1  Mild", "2", "3", "4", "5  Severe"}},
+    {"Frequency", {"1  Occasional", "2", "3", "4", "5  Constant"}},
+    {"Duration", {"1  Very short", "2", "3", "4", "5  Extended"}},
+  };
 }
 
 SymptomTracker::SymptomTracker(DisplayApp* app,
@@ -31,9 +44,40 @@ SymptomTracker::~SymptomTracker() {
   lv_obj_clean(lv_scr_act());
 }
 
+lv_obj_t* SymptomTracker::CreateButton(const char* text, int16_t x, int16_t y, int16_t w, int16_t h) {
+  lv_obj_t* button = lv_btn_create(lv_scr_act(), nullptr);
+  button->user_data = this;
+  lv_obj_set_event_cb(button, eventHandler);
+  lv_obj_set_pos(button, x, y);
+  lv_obj_set_size(button, w, h);
+  lv_obj_set_style_local_bg_color(button, LV_BTN_PART_MAIN, LV_STATE_DEFAULT, LV_COLOR_AQUA);
+  lv_obj_set_style_local_bg_opa(button, LV_BTN_PART_MAIN, LV_STATE_DEFAULT, LV_OPA_50);
+
+  lv_obj_t* label = lv_label_create(button, nullptr);
+  lv_label_set_text(label, text);
+  lv_obj_align(label, nullptr, LV_ALIGN_CENTER, 0, 0);
+  return button;
+}
+
+void SymptomTracker::ResetObjects() {
+  // Drop all object pointers after lv_obj_clean() so stale pointers can never
+  // alias newly created objects (LVGL may reuse freed memory).
+  statusLabel = nullptr;
+  for (auto& button : symptomButtons) {
+    button = nullptr;
+  }
+  for (auto& button : optionButtons) {
+    button = nullptr;
+  }
+  backButton = nullptr;
+  nextButton = nullptr;
+  saveButton = nullptr;
+}
+
 void SymptomTracker::ShowListPage(const char* status) {
-  ratingPage = false;
+  page = Page::List;
   lv_obj_clean(lv_scr_act());
+  ResetObjects();
 
   lv_obj_t* title = lv_label_create(lv_scr_act(), nullptr);
   lv_label_set_text(title, "Symptom Diary");
@@ -44,60 +88,125 @@ void SymptomTracker::ShowListPage(const char* status) {
   lv_obj_align(statusLabel, lv_scr_act(), LV_ALIGN_IN_TOP_MID, 0, 28);
 
   for (int i = 0; i < 4; i++) {
-    lv_obj_t* button = lv_btn_create(lv_scr_act(), nullptr);
-    button->user_data = this;
-    lv_obj_set_event_cb(button, eventHandler);
-    lv_obj_set_size(button, 220, 40);
-    lv_obj_align(button, lv_scr_act(), LV_ALIGN_IN_TOP_MID, 0, 50 + i * 45);
-    lv_obj_set_style_local_bg_opa(button, LV_BTN_PART_MAIN, LV_STATE_DEFAULT, LV_OPA_50);
-
-    lv_obj_t* label = lv_label_create(button, nullptr);
-    lv_label_set_text(label, shortLabels[i]);
-    lv_obj_align(label, nullptr, LV_ALIGN_CENTER, 0, 0);
-
-    symptomButtons[i] = button;
+    symptomButtons[i] = CreateButton(shortLabels[i], 10, 50 + i * 45, 220, 40);
   }
 }
 
-void SymptomTracker::ShowRatingPage(SymptomType type) {
-  ratingPage = true;
+void SymptomTracker::ShowQuestionPage(Page newPage) {
+  page = newPage;
   lv_obj_clean(lv_scr_act());
+  ResetObjects();
+
+  const QuestionDef& q = questions[static_cast<int>(page) - static_cast<int>(Page::Severity)];
 
   lv_obj_t* title = lv_label_create(lv_scr_act(), nullptr);
-  lv_label_set_text(title, fullLabels[static_cast<uint8_t>(type)]);
+  lv_label_set_text(title, q.title);
+  lv_obj_align(title, lv_scr_act(), LV_ALIGN_IN_TOP_MID, 0, 4);
+
+  // The option buttons carry the endpoint meanings (e.g. "1  Mild" / "5  Severe"),
+  // so no separate scale hint line is needed (it would not fit the display width).
+  for (int i = 0; i < 5; i++) {
+    optionButtons[i] = CreateButton(q.options[i], 20, 44 + i * 30, 200, 28);
+  }
+  UpdateOptionSelection();
+
+  backButton = CreateButton("< Back", 10, 204, 105, 32);
+  nextButton = CreateButton("Next >", 125, 204, 105, 32);
+}
+
+void SymptomTracker::ShowSummaryPage() {
+  page = Page::Summary;
+  lv_obj_clean(lv_scr_act());
+  ResetObjects();
+
+  lv_obj_t* title = lv_label_create(lv_scr_act(), nullptr);
+  lv_label_set_text(title, fullLabels[static_cast<uint8_t>(selectedType)]);
   lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
   lv_obj_set_width(title, 236);
-  lv_obj_align(title, lv_scr_act(), LV_ALIGN_IN_TOP_MID, 0, 2);
+  lv_obj_align(title, lv_scr_act(), LV_ALIGN_IN_TOP_MID, 0, 4);
 
-  lv_obj_t** dropdowns[3] = {&severityDropdown, &frequencyDropdown, &durationDropdown};
+  const char* scaleLabels[3] = {"Severity", "Frequency", "Duration"};
+  const uint8_t values[3] = {severity, frequency, duration};
   for (int i = 0; i < 3; i++) {
-    int y = 40 + i * 55;
-
-    lv_obj_t* label = lv_label_create(lv_scr_act(), nullptr);
-    lv_label_set_text(label, scaleLabels[i]);
-    lv_obj_align(label, lv_scr_act(), LV_ALIGN_IN_TOP_LEFT, 8, y + 12);
-
-    lv_obj_t* dropdown = lv_dropdown_create(lv_scr_act(), nullptr);
-    dropdown->user_data = this;
-    lv_obj_set_event_cb(dropdown, eventHandler);
-    lv_obj_set_size(dropdown, 110, 40);
-    lv_obj_align(dropdown, lv_scr_act(), LV_ALIGN_IN_TOP_RIGHT, -8, y);
-    lv_dropdown_set_options(dropdown, "1\n2\n3\n4\n5");
-    lv_dropdown_set_selected(dropdown, 2);
-
-    *dropdowns[i] = dropdown;
+    lv_obj_t* row = lv_label_create(lv_scr_act(), nullptr);
+    lv_label_set_text_fmt(row, "%s:  %d", scaleLabels[i], values[i]);
+    lv_obj_align(row, lv_scr_act(), LV_ALIGN_IN_TOP_LEFT, 24, 60 + i * 40);
   }
 
-  saveButton = lv_btn_create(lv_scr_act(), nullptr);
-  saveButton->user_data = this;
-  lv_obj_set_event_cb(saveButton, eventHandler);
-  lv_obj_set_size(saveButton, 220, 40);
-  lv_obj_align(saveButton, lv_scr_act(), LV_ALIGN_IN_BOTTOM_MID, 0, -2);
-  lv_obj_set_style_local_bg_opa(saveButton, LV_BTN_PART_MAIN, LV_STATE_DEFAULT, LV_OPA_50);
+  backButton = CreateButton("< Back", 10, 204, 105, 32);
+  saveButton = CreateButton("Save", 125, 204, 105, 32);
+}
 
-  lv_obj_t* saveLabel = lv_label_create(saveButton, nullptr);
-  lv_label_set_text(saveLabel, "Save");
-  lv_obj_align(saveLabel, nullptr, LV_ALIGN_CENTER, 0, 0);
+void SymptomTracker::UpdateOptionSelection() {
+  const uint8_t current = CurrentValue();
+  for (int i = 0; i < 5; i++) {
+    if (optionButtons[i] == nullptr) {
+      continue;
+    }
+    lv_obj_set_style_local_bg_opa(optionButtons[i],
+                                  LV_BTN_PART_MAIN,
+                                  LV_STATE_DEFAULT,
+                                  (i + 1 == current) ? LV_OPA_COVER : LV_OPA_50);
+  }
+}
+
+uint8_t& SymptomTracker::CurrentValue() {
+  switch (page) {
+    case Page::Frequency:
+      return frequency;
+    case Page::Duration:
+      return duration;
+    case Page::Severity:
+    default:
+      return severity;
+  }
+}
+
+void SymptomTracker::GoNext() {
+  switch (page) {
+    case Page::Severity:
+      ShowQuestionPage(Page::Frequency);
+      break;
+    case Page::Frequency:
+      ShowQuestionPage(Page::Duration);
+      break;
+    case Page::Duration:
+      ShowSummaryPage();
+      break;
+    default:
+      break;
+  }
+}
+
+void SymptomTracker::GoBack() {
+  switch (page) {
+    case Page::Severity:
+      ShowListPage();
+      break;
+    case Page::Frequency:
+      ShowQuestionPage(Page::Severity);
+      break;
+    case Page::Duration:
+      ShowQuestionPage(Page::Frequency);
+      break;
+    case Page::Summary:
+      ShowQuestionPage(Page::Duration);
+      break;
+    default:
+      running = false;
+      break;
+  }
+}
+
+void SymptomTracker::SaveEntry() {
+  auto now = dateTimeController.CurrentDateTime();
+  uint32_t timestamp = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count());
+
+  if (symptomController.AddEntry(timestamp, selectedType, severity, frequency, duration)) {
+    ShowListPage("Entry saved");
+  } else {
+    ShowListPage("Storage full");
+  }
 }
 
 void SymptomTracker::OnEvent(lv_obj_t* obj, lv_event_t event) {
@@ -105,37 +214,48 @@ void SymptomTracker::OnEvent(lv_obj_t* obj, lv_event_t event) {
     return;
   }
 
-  if (!ratingPage) {
+  if (page == Page::List) {
     for (int i = 0; i < 4; i++) {
       if (obj == symptomButtons[i]) {
         selectedType = static_cast<SymptomType>(i);
-        ShowRatingPage(selectedType);
+        severity = 3;
+        frequency = 3;
+        duration = 3;
+        ShowQuestionPage(Page::Severity);
         return;
       }
     }
-  } else if (obj == saveButton) {
-    uint8_t severity = static_cast<uint8_t>(lv_dropdown_get_selected(severityDropdown) + 1);
-    uint8_t frequency = static_cast<uint8_t>(lv_dropdown_get_selected(frequencyDropdown) + 1);
-    uint8_t duration = static_cast<uint8_t>(lv_dropdown_get_selected(durationDropdown) + 1);
+    return;
+  }
 
-    auto now = dateTimeController.CurrentDateTime();
-    uint32_t timestamp = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count());
+  if (page == Page::Severity || page == Page::Frequency || page == Page::Duration) {
+    for (int i = 0; i < 5; i++) {
+      if (obj == optionButtons[i]) {
+        CurrentValue() = static_cast<uint8_t>(i + 1);
+        UpdateOptionSelection();
+        return;
+      }
+    }
+    if (obj == backButton) {
+      GoBack();
+    } else if (obj == nextButton) {
+      GoNext();
+    }
+    return;
+  }
 
-    if (symptomController.AddEntry(timestamp, selectedType, severity, frequency, duration)) {
-      ShowListPage("Entry saved");
-    } else {
-      ShowListPage("Storage full");
+  if (page == Page::Summary) {
+    if (obj == backButton) {
+      GoBack();
+    } else if (obj == saveButton) {
+      SaveEntry();
     }
   }
 }
 
 bool SymptomTracker::OnTouchEvent(TouchEvents event) {
   if (event == TouchEvents::SwipeDown) {
-    if (ratingPage) {
-      ShowListPage();
-    } else {
-      running = false;
-    }
+    GoBack();
     return true;
   }
   return false;

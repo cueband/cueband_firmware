@@ -16,9 +16,11 @@ namespace Pinetime {
     namespace Screens {
 
       // Symptom diary entry screen.
-      // Page 1: pick a symptom from the option list.
-      // Page 2: rate the symptom on severity, frequency and duration
-      //         (each a 5-point scale) and save the entry locally.
+      // Walks the user through one question per screen so each page can use
+      // the full display:
+      //   pick a symptom -> severity -> frequency -> duration -> summary -> save.
+      // Question pages show the five scale values as large buttons with
+      // Back/Next navigation; the summary page is read-only with a final Save.
       class SymptomTracker : public Screen {
       public:
         SymptomTracker(DisplayApp* app,
@@ -30,20 +32,34 @@ namespace Pinetime {
         bool OnTouchEvent(TouchEvents event) override;
 
       private:
+        enum class Page { List, Severity, Frequency, Duration, Summary };
+
         void ShowListPage(const char* status = nullptr);
-        void ShowRatingPage(Controllers::SymptomController::SymptomType type);
+        void ShowQuestionPage(Page page);
+        void ShowSummaryPage();
+        void ResetObjects();
+        void UpdateOptionSelection();
+        void GoNext();
+        void GoBack();
+        void SaveEntry();
+
+        uint8_t& CurrentValue();
+        lv_obj_t* CreateButton(const char* text, int16_t x, int16_t y, int16_t w, int16_t h);
 
         Controllers::SymptomController& symptomController;
         Controllers::DateTime& dateTimeController;
 
+        Page page = Page::List;
         Controllers::SymptomController::SymptomType selectedType = Controllers::SymptomController::SymptomType::Tremor;
-        bool ratingPage = false;
+        uint8_t severity = 3;
+        uint8_t frequency = 3;
+        uint8_t duration = 3;
 
         lv_obj_t* statusLabel = nullptr;
         lv_obj_t* symptomButtons[4] = {nullptr, nullptr, nullptr, nullptr};
-        lv_obj_t* severityDropdown = nullptr;
-        lv_obj_t* frequencyDropdown = nullptr;
-        lv_obj_t* durationDropdown = nullptr;
+        lv_obj_t* optionButtons[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+        lv_obj_t* backButton = nullptr;
+        lv_obj_t* nextButton = nullptr;
         lv_obj_t* saveButton = nullptr;
       };
 
