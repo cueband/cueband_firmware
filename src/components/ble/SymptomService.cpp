@@ -20,7 +20,7 @@ Pinetime::Controllers::SymptomService::SymptomService(Ble& bleController, Sympto
     .uuid = (ble_uuid_t*)(&symptomStatusCharUuid),
     .access_cb = SymptomCallback,
     .arg = this,
-    .flags = BLE_GATT_CHR_F_READ,
+    .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE,
     .val_handle = &statusHandle
   };
   characteristicDefinition[1] = {
@@ -140,7 +140,12 @@ int Pinetime::Controllers::SymptomService::OnCommand(uint16_t conn_handle, uint1
     uint8_t data[notifSize];
     os_mbuf_copydata(ctxt->om, 0, notifSize, data);
 
-    if (attr_handle == dataHandle && notifSize == SymptomController::EntrySize) {
+    if (attr_handle == statusHandle && notifSize >= 1) {
+      if (data[0] == 0x01) { // CLEAR: delete all entries after a successful sync
+        symptomController.ClearEntries();
+      }
+      // Other status commands are unhandled.
+    } else if (attr_handle == dataHandle && notifSize == SymptomController::EntrySize) {
       uint32_t timestamp = static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
                            (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
       auto type = static_cast<SymptomController::SymptomType>(data[4]);

@@ -32,14 +32,24 @@ namespace Pinetime {
 
     // BLE GATT service for syncing symptom diary entries.
     //
-    // Status characteristic (read):
-    //   @0  uint8   protocol version (1)
-    //   @1  uint8   number of symptom types (4)
-    //   @2  uint16  entry count (little-endian)
-    //   @4  uint16  maximum entries (little-endian)
-    //   @6  uint8   flags: b0 = service initialized
-    //   @7  uint8   reserved
-    //   Reading status also resets the data read index.
+    // Sync workflow: read Status, read Data until the 0xFF end marker,
+    // then write 0x01 to Status to clear the synced entries. Write access
+    // requires a trusted connection when CUEBAND_TRUSTED_SYMPTOM is enabled.
+    //
+    // Status characteristic (read/write):
+    //   Read:
+    //     @0  uint8   protocol version (1)
+    //     @1  uint8   number of symptom types (4)
+    //     @2  uint16  entry count (little-endian)
+    //     @4  uint16  maximum entries (little-endian)
+    //     @6  uint8   flags: b0 = service initialized, b2 = connection trusted
+    //     @7  uint8   reserved
+    //     Reading status also resets the data read index.
+    //   Write:
+    //     @0  uint8   command: 0x01 = clear all entries (send after a
+    //         successful sync so the store does not fill up). Other values
+    //         are ignored. The cleared state is confirmed by reading status
+    //         again (entry count = 0).
     //
     // Data characteristic (read/write):
     //   Read:  returns the next entry as a 12-byte record (same layout as
