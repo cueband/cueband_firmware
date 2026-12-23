@@ -38,7 +38,18 @@ git apply /path/to/infiniSim-cueband.patch
 - CMake, a C++ compiler, SDL2, libpng, pkg-config, `patch`, Python 3 + Pillow
 - Node.js with `lv_font_conv@1.5.2` (font generation)
 
-Debian/Ubuntu example:
+### macOS (Homebrew)
+
+```sh
+brew install cmake pkg-config sdl2 libpng node python3
+pip3 install pillow
+cd /path/to/InfiniSim && npm install lv_font_conv@1.5.2
+```
+
+(`patch` is preinstalled on macOS. If CMake cannot find SDL2 on Apple Silicon,
+add `-DCMAKE_PREFIX_PATH=/opt/homebrew` to the cmake command in step 4.)
+
+### Debian/Ubuntu
 
 ```sh
 sudo apt install cmake g++ libsdl2-dev libpng-dev pkg-config patch python3-pil npm
