@@ -1,0 +1,336 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 76b90ec..e1b2034 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -231,6 +231,14 @@ target_sources(infinisim PUBLIC
+   ${InfiniTime_DIR}/src/systemtask/SystemMonitor.cpp
+ )
+ 
++# cueband forks: symptom diary storage (screens are already covered by the glob above)
++if(EXISTS ${InfiniTime_DIR}/src/components/symptom/SymptomController.cpp)
++  target_sources(infinisim PUBLIC
++    ${InfiniTime_DIR}/src/components/symptom/SymptomController.h
++    ${InfiniTime_DIR}/src/components/symptom/SymptomController.cpp
++  )
++endif()
++
+ 
+ # QCBOR
+ add_library(QCBOR STATIC
+@@ -261,6 +269,10 @@ if(EXISTS ${InfiniTime_DIR}/src/displayapp/fonts/CMakeLists.txt)
+   # available since https://github.com/InfiniTimeOrg/InfiniTime/pull/1097
+   message(STATUS "add subdirectory ${InfiniTime_DIR}/src/displayapp/fonts for 'infinitime_fonts' target")
+   add_subdirectory(${InfiniTime_DIR}/src/displayapp/fonts fonts)
++  # cueband forks include "cueband.h" from lv_conf.h when compiling font files
++  if(EXISTS ${InfiniTime_DIR}/src/cueband.h)
++    target_include_directories(infinitime_fonts PRIVATE ${InfiniTime_DIR}/src)
++  endif()
+   target_link_libraries(infinisim PRIVATE infinitime_fonts)
+ endif()
+ 
+diff --git a/main.cpp b/main.cpp
+index ef4c997..faa1f9f 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -50,6 +50,11 @@
+ #include "displayapp/DisplayApp.h"
+ #include "displayapp/LittleVgl.h"
+ 
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++#include "components/symptom/SymptomController.h"
++#include "displayapp/screens/SymptomTracker.h"
++#endif
++
+ #include <nrfx_gpiote.h>
+ #include <hal/nrf_gpio.h>
+ 
+@@ -328,9 +333,16 @@ Pinetime::Applications::HeartRateTask heartRateApp(heartRateSensor, heartRateCon
+ 
+ Pinetime::Controllers::FS fs {spiNorFlash};
+ Pinetime::Controllers::Settings settingsController {fs};
+-Pinetime::Controllers::MotorController motorController {};
+ 
+ Pinetime::Controllers::DateTime dateTimeController {settingsController};
++#ifdef CUEBAND_TRACK_MOTOR_TIMES
++Pinetime::Controllers::MotorController motorController {dateTimeController};
++#else
++Pinetime::Controllers::MotorController motorController {};
++#endif
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++Pinetime::Controllers::SymptomController symptomController {fs};
++#endif
+ Pinetime::Drivers::Watchdog watchdog;
+ Pinetime::Drivers::WatchdogView watchdogView(watchdog);
+ Pinetime::Controllers::NotificationManager notificationManager;
+@@ -356,7 +368,11 @@ Pinetime::Applications::DisplayApp displayApp(lcd,
+                                               timerController,
+                                               alarmController,
+                                               brightnessController,
+-                                              touchHandler);
++                                              touchHandler
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++                                              , symptomController
++#endif
++                                              );
+ 
+ Pinetime::System::SystemTask systemTask(spi,
+                                         lcd,
+@@ -381,7 +397,11 @@ Pinetime::System::SystemTask systemTask(spi,
+                                         heartRateApp,
+                                         fs,
+                                         touchHandler,
+-                                        buttonHandler);
++                                        buttonHandler
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++                                        , symptomController
++#endif
++                                        );
+ 
+ // variable used in SystemTask.cpp Work loop
+ std::chrono::time_point<std::chrono::system_clock, std::chrono::nanoseconds> NoInit_BackUpTime;
+@@ -887,12 +907,20 @@ int main(int argc, char **argv)
+   // parse arguments
+   bool fw_status_window_visible = true;
+   bool arg_help = false;
++  bool arg_selftest = false;
++  bool arg_uitest = false;
+   for (int i=1; i<argc; i++)
+   {
+     const std::string arg(argv[i]);
+     if (arg == "--hide-status")
+     {
+       fw_status_window_visible = false;
++    } else if (arg == "--selftest")
++    {
++      arg_selftest = true;
++    } else if (arg == "--uitest")
++    {
++      arg_uitest = true;
+     } else if (arg == "-h" || arg == "--help")
+     {
+       arg_help = true;
+@@ -907,6 +935,8 @@ int main(int argc, char **argv)
+     std::cout << "Options:" << std::endl;
+     std::cout << "  -h, --help           show this help message and exit" << std::endl;
+     std::cout << "      --hide-status    don't show simulator status window, so only lvgl window is open" << std::endl;
++    std::cout << "      --selftest       run the symptom diary storage self-test and exit" << std::endl;
++    std::cout << "      --uitest         render the symptom tracker UI, click through it, save screenshots and exit" << std::endl;
+     return 0;
+   }
+ 
+@@ -918,6 +948,157 @@ int main(int argc, char **argv)
+ 
+   fs.Init();
+ 
++  if (arg_selftest) {
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++    using Pinetime::Controllers::SymptomController;
++    int failures = 0;
++    auto check = [&failures](bool cond, const char* msg) {
++      std::cout << (cond ? "PASS: " : "FAIL: ") << msg << std::endl;
++      if (!cond) failures++;
++    };
++
++    symptomController.Init();
++    symptomController.ClearEntries();
++    check(symptomController.GetEntryCount() == 0, "starts empty");
++
++    SymptomController::Entry e;
++    check(!symptomController.ReadEntry(0, e), "read on empty store fails");
++
++    check(symptomController.AddEntry(1700000000, SymptomController::SymptomType::Tremor, 3, 4, 5), "add tremor entry");
++    check(symptomController.AddEntry(1700000060, SymptomController::SymptomType::GaitFreezing, 1, 2, 3), "add gait entry");
++    check(symptomController.AddEntry(1700000120, SymptomController::SymptomType::Choking, 5, 5, 5), "add choking entry");
++    check(symptomController.GetEntryCount() == 3, "entry count is 3");
++
++    check(!symptomController.AddEntry(1, SymptomController::SymptomType::Tremor, 0, 3, 3), "reject severity 0");
++    check(!symptomController.AddEntry(1, SymptomController::SymptomType::Tremor, 6, 3, 3), "reject severity 6");
++    check(!symptomController.AddEntry(1, SymptomController::SymptomType::Count, 3, 3, 3), "reject invalid type");
++    check(symptomController.GetEntryCount() == 3, "count unchanged after rejected adds");
++
++    check(symptomController.ReadEntry(0, e), "read entry 0");
++    check(e.timestamp == 1700000000 && e.type == SymptomController::SymptomType::Tremor &&
++          e.severity == 3 && e.frequency == 4 && e.duration == 5, "entry 0 content round-trips");
++    check(symptomController.ReadEntry(2, e), "read entry 2");
++    check(e.timestamp == 1700000120 && e.type == SymptomController::SymptomType::Choking && e.severity == 5, "entry 2 content round-trips");
++    check(!symptomController.ReadEntry(3, e), "read out of range fails");
++
++    symptomController.Init();
++    check(symptomController.GetEntryCount() == 3, "entry count persists across re-init");
++
++    symptomController.ClearEntries();
++    check(symptomController.GetEntryCount() == 0, "clear empties the store");
++
++    std::cout << (failures == 0 ? "ALL TESTS PASSED" : "SELF-TEST FAILURES") << std::endl;
++    return failures;
++#else
++    std::cout << "self-test requires CUEBAND_SYMPTOM_TRACKER_ENABLED" << std::endl;
++    return 1;
++#endif
++  }
++
++  if (arg_uitest) {
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++    using Pinetime::Controllers::SymptomController;
++    using Pinetime::Applications::Screens::SymptomTracker;
++    symptomController.Init();
++    symptomController.ClearEntries();
++
++    // Register the LVGL display single-threaded (Framework would also start
++    // the SystemTask/DisplayApp threads, and LVGL is not thread-safe).
++    lvgl.Init();
++
++    // Without the DisplayApp thread there is no initial screen yet
++    if (lv_scr_act() == nullptr) {
++      lv_obj_t* scr = lv_obj_create(nullptr, nullptr);
++      lv_scr_load(scr);
++    }
++
++    // Find a button on the current screen by its label text (deterministic,
++    // independent of LVGL child ordering). Each button has a single label child.
++    auto findButtonByText = [](const char* wanted) -> lv_obj_t* {
++      lv_obj_t* child = lv_obj_get_child_back(lv_scr_act(), nullptr);
++      while (child != nullptr) {
++        lv_obj_type_t type;
++        lv_obj_get_type(child, &type);
++        if (type.type[0] != nullptr && std::string(type.type[0]) == "lv_btn") {
++          lv_obj_t* label = lv_obj_get_child(child, nullptr);
++          if (label != nullptr) {
++            const char* text = lv_label_get_text(label);
++            if (text != nullptr && std::string(text) == wanted) return child;
++          }
++        }
++        child = lv_obj_get_child_back(lv_scr_act(), child);
++      }
++      return nullptr;
++    };
++    // Single-threaded rendering: the monitor driver presents on flush, so
++    // lv_task_handler() alone is enough to update the renderer for screenshots.
++    // (No Framework here: its constructor starts the SystemTask/DisplayApp
++    // threads, and LVGL is not thread-safe.)
++    auto renderAndSave = []() {
++      for (int i = 0; i < 5; i++) {
++        lv_task_handler();
++        lv_tick_inc(LV_DISP_DEF_REFR_PERIOD);
++        usleep(50000);
++      }
++      saveScreenshot();
++      usleep(1100000); // keep screenshot filenames in distinct seconds
++    };
++
++    {
++      SymptomTracker screen(nullptr, symptomController, dateTimeController);
++
++      std::cout << "UITEST: list page" << std::endl;
++      renderAndSave();
++
++      lv_obj_t* b = findButtonByText("Choking");
++      std::cout << "UITEST: symptom 'Choking' found: " << (b != nullptr) << std::endl;
++      if (b != nullptr) lv_event_send(b, LV_EVENT_CLICKED, nullptr);
++
++      std::cout << "UITEST: severity page" << std::endl;
++      renderAndSave();
++
++      b = findButtonByText("5  Severe");
++      std::cout << "UITEST: severity '5  Severe' found: " << (b != nullptr) << std::endl;
++      if (b != nullptr) lv_event_send(b, LV_EVENT_CLICKED, nullptr);
++
++      b = findButtonByText("Next >");
++      if (b != nullptr) lv_event_send(b, LV_EVENT_CLICKED, nullptr);
++      std::cout << "UITEST: frequency page" << std::endl;
++      renderAndSave();
++
++      b = findButtonByText("Next >");
++      if (b != nullptr) lv_event_send(b, LV_EVENT_CLICKED, nullptr);
++      std::cout << "UITEST: duration page" << std::endl;
++      renderAndSave();
++
++      b = findButtonByText("Next >");
++      if (b != nullptr) lv_event_send(b, LV_EVENT_CLICKED, nullptr);
++      std::cout << "UITEST: summary page" << std::endl;
++      renderAndSave();
++
++      b = findButtonByText("Save");
++      std::cout << "UITEST: save found: " << (b != nullptr) << std::endl;
++      if (b != nullptr) lv_event_send(b, LV_EVENT_CLICKED, nullptr);
++
++      std::cout << "UITEST: back to list page" << std::endl;
++      renderAndSave();
++    }
++
++    std::cout << "UITEST: stored entries = " << symptomController.GetEntryCount() << std::endl;
++    SymptomController::Entry e;
++    if (symptomController.ReadEntry(0, e)) {
++      std::cout << "UITEST: entry 0 type=" << static_cast<int>(e.type)
++                << " severity=" << static_cast<int>(e.severity)
++                << " frequency=" << static_cast<int>(e.frequency)
++                << " duration=" << static_cast<int>(e.duration) << std::endl;
++    }
++    return 0;
++#else
++    std::cout << "uitest requires CUEBAND_SYMPTOM_TRACKER_ENABLED" << std::endl;
++    return 1;
++#endif
++  }
++
+   // initialize the core of our Simulator
+   Framework fw(fw_status_window_visible, 240,240);
+ 
+diff --git a/sim/components/ble/NimbleController.cpp b/sim/components/ble/NimbleController.cpp
+index 3684d25..bfa73c5 100644
+--- a/sim/components/ble/NimbleController.cpp
++++ b/sim/components/ble/NimbleController.cpp
+@@ -30,7 +30,11 @@ NimbleController::NimbleController(Pinetime::System::SystemTask& systemTask,
+                                    Pinetime::Drivers::SpiNorFlash& spiNorFlash,
+                                    Controllers::HeartRateController& heartRateController,
+                                    Controllers::MotionController& motionController,
+-                                   Controllers::FS& fs)
++                                   Controllers::FS& fs
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++                                   , Pinetime::Controllers::SymptomController& symptomController
++#endif
++)
+   : systemTask {systemTask},
+     bleController {bleController},
+     dateTimeController {dateTimeController},
+diff --git a/sim/components/ble/NimbleController.h b/sim/components/ble/NimbleController.h
+index ce7e8d7..3208085 100644
+--- a/sim/components/ble/NimbleController.h
++++ b/sim/components/ble/NimbleController.h
+@@ -24,6 +24,13 @@
+ #include "components/fs/FS.h"
+ //#include "components/ble/FSService.h"
+ 
++// cueband forks define additional feature macros; include their config when available
++#if defined(__has_include)
++  #if __has_include("cueband.h")
++    #include "cueband.h"
++  #endif
++#endif
++
+ namespace Pinetime {
+   namespace Drivers {
+     class SpiNorFlash;
+@@ -41,6 +48,9 @@ namespace Pinetime {
+     class HeartRateController;
+     class MotionController;
+     class NotificationManager;
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++    class SymptomController;
++#endif
+ 
+     class NimbleController {
+ 
+@@ -53,7 +63,11 @@ namespace Pinetime {
+                        Pinetime::Drivers::SpiNorFlash& spiNorFlash,
+                        Controllers::HeartRateController& heartRateController,
+                        Controllers::MotionController& motionController,
+-                       Pinetime::Controllers::FS& fs);
++                       Pinetime::Controllers::FS& fs
++#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
++                       , Pinetime::Controllers::SymptomController& symptomController
++#endif
++      );
+       void Init();
+       void StartAdvertising();
+ //      int OnGAPEvent(ble_gap_event* event);
