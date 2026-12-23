@@ -36,7 +36,13 @@ namespace Pinetime {
         static constexpr int appsPerScreen = 6;
 
 #if defined(CUEBAND_CUSTOMIZATION_ONLY_ESSENTIAL_APPS)
+        // The symptom tracker takes the last slot unless the CueBand app also
+        // needs it, in which case a second launcher page is added.
+        #if defined(CUEBAND_APP_ENABLED) && defined(CUEBAND_SYMPTOM_TRACKER_ENABLED)
+        static constexpr int nScreens = 2;
+        #else
         static constexpr int nScreens = 1;
+        #endif
 #else   // Upstream InfiniTime
         // Increment this when more space is needed
         static constexpr int nScreens = 2;
@@ -60,7 +66,17 @@ namespace Pinetime {
         #endif
         #ifdef CUEBAND_APP_ENABLED
           {CUEBAND_APP_SYMBOL, Apps::CueBand},
+        #elif defined(CUEBAND_SYMPTOM_TRACKER_ENABLED)
+          {Symbols::list, Apps::SymptomTracker},
         #else
+          {"", Apps::None},
+        #endif
+        #if defined(CUEBAND_APP_ENABLED) && defined(CUEBAND_SYMPTOM_TRACKER_ENABLED)
+          {Symbols::list, Apps::SymptomTracker},
+          {"", Apps::None},
+          {"", Apps::None},
+          {"", Apps::None},
+          {"", Apps::None},
           {"", Apps::None},
         #endif
 

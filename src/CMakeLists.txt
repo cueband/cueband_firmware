@@ -492,6 +492,7 @@ list(APPEND SOURCE_FILES
         cueband.c
         components/ble/ActivityService.cpp
         components/ble/CueService.cpp
+        components/ble/SymptomService.cpp
         components/ble/UartService.cpp
         components/activity/ActivityController.cpp
         components/activity/compander.c
@@ -499,10 +500,12 @@ list(APPEND SOURCE_FILES
         components/cue/CueController.cpp
         components/cue/ControlPoint.cpp
         components/cue/ControlPointStore.cpp
+        components/symptom/SymptomController.cpp
         components/barcode/qrtiny.c
         components/barcode/barcode.c
         displayapp/screens/CueBandApp.cpp
         displayapp/screens/InfoApp.cpp
+        displayapp/screens/SymptomTracker.cpp
         displayapp/screens/settings/SettingCueBandOptions.cpp
         )
 
@@ -692,18 +695,21 @@ set(INCLUDE_FILES
         cueband.h
         components/ble/ActivityService.h
         components/ble/CueService.h
+        components/ble/SymptomService.h
         components/ble/UartService.h
         components/activity/ActivityController.h
         components/activity/compander.h
         components/activity/iir.h
         components/activity/resampler.h
         components/cue/CueController.h
+        components/symptom/SymptomController.h
         components/cue/ControlPoint.h
         components/cue/ControlPointStore.h
         components/barcode/qrtiny.h
         components/barcode/barcode.h
         displayapp/screens/CueBandApp.h
         displayapp/screens/InfoApp.h
+        displayapp/screens/SymptomTracker.h
         displayapp/screens/settings/SettingCueBandOptions.h
         )
 

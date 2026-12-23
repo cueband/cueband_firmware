@@ -141,6 +141,9 @@ NimbleController::NimbleController(Pinetime::System::SystemTask& systemTask,
 #ifdef CUEBAND_CUE_ENABLED
                                    , CueController& cueController
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                                   , SymptomController& symptomController
+#endif
 )
   : systemTask {systemTask},
     bleController {bleController},
@@ -194,6 +197,12 @@ NimbleController::NimbleController(Pinetime::System::SystemTask& systemTask,
       bleController,
       settingsController,
       cueController
+    }
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+    , symptomService {
+      bleController,
+      symptomController
     }
 #endif
     {
@@ -275,6 +284,9 @@ void NimbleController::Init() {
 #endif
 #ifdef CUEBAND_CUE_ENABLED
   cueService.Init();
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+  symptomService.Init();
 #endif
 
   int rc;
@@ -475,6 +487,9 @@ int NimbleController::OnGAPEvent(ble_gap_event* event) {
 #endif
 #ifdef CUEBAND_CUE_ENABLED
       cueService.Disconnect();
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+      symptomService.Disconnect();
 #endif
       connectionHandle = BLE_HS_CONN_HANDLE_NONE;
       if (bleController.IsConnected()) {

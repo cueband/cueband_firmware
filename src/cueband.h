@@ -90,6 +90,12 @@ extern unsigned char cuebandGlobalScratchBuffer[CUEBAND_GLOBAL_SCRATCH_BUFFER] _
 
 #define CUEBAND_METRONOME_ENABLED
 
+// Symptom diary
+// See: src/components/symptom/SymptomController.h
+// See: src/displayapp/screens/SymptomTracker.h
+// See: src/components/ble/SymptomService.h
+#define CUEBAND_SYMPTOM_TRACKER_ENABLED
+
 #define CUEBAND_AXES 3          // Must be 3
 
 // Activity monitoring
@@ -186,6 +192,7 @@ extern unsigned char cuebandGlobalScratchBuffer[CUEBAND_GLOBAL_SCRATCH_BUFFER] _
   #define CUEBAND_TRUSTED_UART          // Only allow most UART commands over a trusted connection
   #define CUEBAND_TRUSTED_ACTIVITY      // Only allow Activity Service commands over a trusted connection
   #define CUEBAND_TRUSTED_CUE           // Only allow Cue Service commands over a trusted connection
+  #define CUEBAND_TRUSTED_SYMPTOM       // Only allow Symptom Service commands over a trusted connection
 
   #define CUEBAND_TRUSTED_IMMEDIATE_ALERT     // Only allow immediate alert over a trusted connection
   #define CUEBAND_TRUSTED_ALERT_NOTIFICATION  // Only allow alert notification over a trusted connection

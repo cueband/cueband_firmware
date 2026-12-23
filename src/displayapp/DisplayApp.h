@@ -27,6 +27,9 @@
 #ifdef CUEBAND_CUE_ENABLED
 #include "components/cue/CueController.h"
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+#include "components/symptom/SymptomController.h"
+#endif
 
 namespace Pinetime {
 
@@ -77,6 +80,9 @@ namespace Pinetime {
 #if (defined(CUEBAND_APP_ENABLED) || defined(CUEBAND_INFO_APP_ENABLED)) && defined(CUEBAND_CUE_ENABLED)
                  , Pinetime::Controllers::CueController& cueController
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                 , Pinetime::Controllers::SymptomController& symptomController
+#endif
                  );
       void Start(System::BootErrors error);
       void PushMessage(Display::Messages msg);
@@ -119,6 +125,9 @@ namespace Pinetime {
 #endif
 #if defined(CUEBAND_CUE_ENABLED)
       Pinetime::Controllers::CueController& cueController;
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+      Pinetime::Controllers::SymptomController& symptomController;
 #endif
 
       Pinetime::Controllers::FirmwareValidator validator;

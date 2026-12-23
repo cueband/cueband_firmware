@@ -35,6 +35,9 @@
 #ifdef CUEBAND_CUE_ENABLED
 #include "components/cue/CueController.h"
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+#include "components/symptom/SymptomController.h"
+#endif
 #if defined(CUEBAND_INFO_APP_ENABLED)
 #include "components/battery/BatteryController.h"
 #endif
@@ -99,6 +102,9 @@ namespace Pinetime {
 #endif
 #ifdef CUEBAND_CUE_ENABLED
                  , Pinetime::Controllers::CueController& cueController
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                 , Pinetime::Controllers::SymptomController& symptomController
 #endif
                  );
 
@@ -197,6 +203,9 @@ private: // hack
 #endif
 #ifdef CUEBAND_CUE_ENABLED
       Pinetime::Controllers::CueController& cueController;
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+      Pinetime::Controllers::SymptomController& symptomController;
 #endif
       Pinetime::Controllers::NimbleController nimbleController;
 

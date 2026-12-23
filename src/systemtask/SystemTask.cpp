@@ -78,6 +78,9 @@ SystemTask::SystemTask(Drivers::SpiMaster& spi,
 #ifdef CUEBAND_CUE_ENABLED
                        , Pinetime::Controllers::CueController& cueController
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                       , Pinetime::Controllers::SymptomController& symptomController
+#endif
                        )
   : spi {spi},
     lcd {lcd},
@@ -109,6 +112,9 @@ SystemTask::SystemTask(Drivers::SpiMaster& spi,
 #ifdef CUEBAND_CUE_ENABLED
     cueController {cueController},
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+    symptomController {symptomController},
+#endif
     nimbleController(*this,
                      bleController,
                      dateTimeController,
@@ -127,6 +133,9 @@ SystemTask::SystemTask(Drivers::SpiMaster& spi,
 #endif
 #ifdef CUEBAND_CUE_ENABLED
                      , cueController
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                     , symptomController
 #endif
     ) {
 }
@@ -158,6 +167,9 @@ void SystemTask::Work() {
 
   fs.Init();
 
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+  symptomController.Init();
+#endif
   nimbleController.Init();
   lcd.Init();
 

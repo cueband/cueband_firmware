@@ -60,6 +60,9 @@ namespace Pinetime {
 #ifdef CUEBAND_OPTIONS_APP_ENABLED
       , SettingCueBandOptions
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+      , SymptomTracker
+#endif
     };
   }
 }

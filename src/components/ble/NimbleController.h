@@ -40,6 +40,10 @@
 #include "components/cue/CueController.h"
 #include "components/ble/CueService.h"
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+#include "components/symptom/SymptomController.h"
+#include "components/ble/SymptomService.h"
+#endif
 
 namespace Pinetime {
   namespace Drivers {
@@ -76,6 +80,9 @@ namespace Pinetime {
 #endif
 #ifdef CUEBAND_CUE_ENABLED
                        , CueController& cueController
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                       , SymptomController& symptomController
 #endif
 );
       void Init();
@@ -163,6 +170,9 @@ namespace Pinetime {
 #endif
 #ifdef CUEBAND_CUE_ENABLED
       CueService cueService;
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+      SymptomService symptomService;
 #endif
 
       uint8_t addrType;

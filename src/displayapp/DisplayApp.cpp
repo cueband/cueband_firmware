@@ -44,6 +44,9 @@
 #ifdef CUEBAND_OPTIONS_APP_ENABLED
 #include "displayapp/screens/settings/SettingCueBandOptions.h"
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+#include "displayapp/screens/SymptomTracker.h"
+#endif
 
 #include "drivers/Cst816s.h"
 #include "drivers/St7789.h"
@@ -97,6 +100,9 @@ DisplayApp::DisplayApp(Drivers::St7789& lcd,
 #if (defined(CUEBAND_APP_ENABLED) || defined(CUEBAND_INFO_APP_ENABLED)) && defined(CUEBAND_CUE_ENABLED)
                        , Pinetime::Controllers::CueController& cueController
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                       , Pinetime::Controllers::SymptomController& symptomController
+#endif
                        )
   : lcd {lcd},
     lvgl {lvgl},
@@ -119,6 +125,9 @@ DisplayApp::DisplayApp(Drivers::St7789& lcd,
 #endif
 #if (defined(CUEBAND_APP_ENABLED) || defined(CUEBAND_INFO_APP_ENABLED)) && defined(CUEBAND_CUE_ENABLED)
     , cueController {cueController}
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+    , symptomController {symptomController}
 #endif
     {
 }
@@ -533,6 +542,12 @@ void DisplayApp::LoadApp(Apps app, DisplayApp::FullRefreshDirections direction) 
     case Apps::Steps:
       currentScreen = std::make_unique<Screens::Steps>(this, motionController, settingsController);
       break;
+
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+    case Apps::SymptomTracker:
+      currentScreen = std::make_unique<Screens::SymptomTracker>(this, symptomController, dateTimeController);
+      break;
+#endif
 
 #ifdef CUEBAND_FIX_WARNINGS
 case Apps::Weather: break;
