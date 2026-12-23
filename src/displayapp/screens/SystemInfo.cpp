@@ -84,7 +84,7 @@ std::unique_ptr<Screen> SystemInfo::CreateScreen1() {
                         "#808080 Build date#\n"
                         "%s\n"
                         "%s\n\n"
-                        "#808080 Bootloader# %s",
+                        "#808080 Bootloader# %s"
 #ifdef CUEBAND_INFO_SYSTEM
                         CUEBAND_INFO_SYSTEM
 #endif

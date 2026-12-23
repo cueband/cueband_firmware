@@ -568,6 +568,77 @@ Each micro-epoch sample is of the form `micro_epoch_sample`:
 > ```
 
 
+## Additional Feature: Symptom Diary
+
+On-device symptom diary: the user picks a symptom and rates it on three
+5-point scales (severity, frequency, duration). Entries are stored locally
+in `SYMPTOMS.BIN` (append-only, 12-byte records, up to 512 entries) and can
+be synced to/from a paired phone over BLE.
+
+### Symptom Diary BLE Service
+
+#### Service: Symptom Diary `faa21000-3a02-417d-90a7-23f4a9c6745f`
+
+#### Characteristic: Symptom Diary Status `faa21001-3a02-417d-90a7-23f4a9c6745f` (R/W)
+
+Read (8 bytes, little-endian):
+
+> | Offset | Size | Description |
+> |---|---|---|
+> | @0 | uint8 | Protocol version (1) |
+> | @1 | uint8 | Number of symptom types (4) |
+> | @2 | uint16 | Entry count |
+> | @4 | uint16 | Maximum entries (512) |
+> | @6 | uint8 | Flags: b0 = initialized, b2 = connection trusted |
+> | @7 | uint8 | Reserved |
+
+Reading status also resets the data read index, starting a new sync session.
+
+Write (1-byte command), requires a trusted connection:
+
+> | Value | Command |
+> |---|---|
+> | `0x01` | Clear all entries — send after a successful sync so the store does not fill up |
+
+Other command values are ignored. The clear is confirmed by reading status
+again (entry count = 0).
+
+#### Characteristic: Symptom Diary Data `faa21002-3a02-417d-90a7-23f4a9c6745f` (R/W)
+
+Read: returns the next entry as a 12-byte record, advancing an internal
+index. After the last entry, returns 12 bytes of `0xFF` as an end-of-list
+marker. Write: accepts a single 12-byte entry record and appends it to the
+on-device store (requires a trusted connection).
+
+Entry record layout (12 bytes, little-endian):
+
+> ```c
+> struct {
+>     uint32_t timestamp;   // @0  seconds since Unix epoch
+>     uint8_t  symptomType; // @4  0=Tremor, 1=GaitFreezing, 2=Drooling, 3=Choking
+>     uint8_t  severity;    // @5  1..5
+>     uint8_t  frequency;   // @6  1..5
+>     uint8_t  duration;    // @7  1..5
+>     uint8_t  reserved[4]; // @8  0
+> } // @12
+> ```
+
+Scale meanings (matching the web app): severity 1 = Mild, 5 = Severe;
+frequency 1 = Occasional, 5 = Constant; duration 1 = Very short, 5 = Extended.
+
+### Sync workflow
+
+1. Read **Status** to get the entry count (this resets the data read index).
+2. Read **Data** repeatedly until the `0xFF` end marker; each read returns
+   one 12-byte entry record.
+3. Once the phone has successfully stored the entries, write `0x01` to
+   **Status** to clear them from the device, then read **Status** again to
+   confirm the entry count is 0.
+
+New entries can be uploaded at any time by writing 12-byte records to
+**Data**.
+
+
 ## Additional Feature: UART
 
 Exposing a simple "UART" communication as an alternative communications channel to access the additional functionality.

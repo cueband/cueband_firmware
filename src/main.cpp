@@ -62,6 +62,9 @@ unsigned char cuebandGlobalScratchBuffer[CUEBAND_GLOBAL_SCRATCH_BUFFER] __attrib
 #ifdef CUEBAND_CUE_ENABLED
 #include "components/cue/CueController.h"
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+#include "components/symptom/SymptomController.h"
+#endif
 
 #if NRF_LOG_ENABLED
   #include "logging/NrfLogger.h"
@@ -149,6 +152,9 @@ Pinetime::Controllers::ActivityController activityController {settingsController
 #ifdef CUEBAND_CUE_ENABLED
 Pinetime::Controllers::CueController cueController {settingsController, fs, activityController, motorController, batteryController};
 #endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+Pinetime::Controllers::SymptomController symptomController {fs};
+#endif
 
 Pinetime::Applications::DisplayApp displayApp(lcd,
                                               lvgl,
@@ -171,6 +177,9 @@ Pinetime::Applications::DisplayApp displayApp(lcd,
 #endif
 #if (defined(CUEBAND_APP_ENABLED) || defined(CUEBAND_INFO_APP_ENABLED)) && defined(CUEBAND_CUE_ENABLED)
                                               , cueController
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                                              , symptomController
 #endif
                                               );
 
@@ -203,6 +212,9 @@ Pinetime::System::SystemTask systemTask(spi,
 #endif
 #ifdef CUEBAND_CUE_ENABLED
                                         , cueController
+#endif
+#ifdef CUEBAND_SYMPTOM_TRACKER_ENABLED
+                                        , symptomController
 #endif
                                         );
 
